@@ -1,0 +1,8 @@
+{
+  "tooltip.idle": "Join the copied text into one line",
+  "tooltip.joined": { "one": "Joined %1 line into one", "other": "Joined %1 lines into one" },
+  "tooltip.single": "Already one line",
+  "tooltip.empty": "No text on the clipboard",
+  "tooltip.heredoc": "Left as is: it has a here-document, which needs its line breaks",
+  "tooltip.failed": "Couldn't read the clipboard"
+}

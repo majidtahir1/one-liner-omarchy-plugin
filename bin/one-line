@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Rewrite the clipboard text as a single line.
+
+Prints one word for the widget: joined <lines>, single, empty, heredoc, failed.
+With --notify, also shows that as a desktop notification (for the hotkey).
+With --stdin, reads text from stdin and prints the result instead (for tests).
+"""
+import re
+import subprocess
+import sys
+
+MAX_BYTES = 1_000_000
+# A terminal narrower than this is unlikely; below it, equal-length lines are
+# more likely separate short words than one token cut at the right edge.
+MIN_WRAP_WIDTH = 40
+
+
+def join(text):
+    """Return (single-line text, number of lines it was made from)."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    raw = [line.rstrip() for line in text.split("\n")]
+    raw = [line for line in raw if line.strip()]
+    if not raw:
+        return "", 0
+    width = max(len(line) for line in raw)
+    out = ""
+    for index, line in enumerate(raw):
+        body = line.strip()
+        glue = " "
+        if body.endswith("\\") and not body.endswith("\\\\"):
+            # A shell line continuation: the backslash only existed for the break.
+            body = body[:-1].rstrip()
+        elif index < len(raw) - 1 and width >= MIN_WRAP_WIDTH and len(line) == width:
+            # A line that reaches the right edge may end inside a long token (a
+            # URL, a path). It does when the two halves together could not have
+            # fit on one line: word wrapping would otherwise have kept it whole.
+            columns = width - (len(line) - len(line.lstrip()))
+            head = body.split()[-1]
+            tail = raw[index + 1].split()[0]
+            if len(head) + len(tail) > columns:
+                glue = ""
+        out += body
+        if index < len(raw) - 1:
+            out += glue
+    # Claude Code's "! command" prefix means "run this in the prompt"; it is not
+    # part of the command. "!!", "!$" and the like are history, so they stay.
+    out = re.sub(r"^!\s*(?=[A-Za-z./~])", "", out)
+    return out, len(raw)
+
+
+MESSAGES = {
+    "joined": "Clipboard is now one line",
+    "single": "Clipboard is already one line",
+    "empty": "No text on the clipboard",
+    "heredoc": "Left as is: it has a here-document",
+    "failed": "Couldn't read the clipboard",
+}
+
+
+def main():
+    if "--stdin" in sys.argv:
+        sys.stdout.write(join(sys.stdin.read())[0])
+        return
+    result = clean()
+    print(result)
+    if "--notify" in sys.argv:
+        # For the hotkey, where there is no widget to click and watch.
+        try:
+            subprocess.run(["omarchy-notification-send", "--app-name", "One Line", "--transient",
+                            "-t", "2000", "-g", "\U000F0BDF", MESSAGES[result.split()[0]]],
+                           timeout=5, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def clean():
+    try:
+        got = subprocess.run(["wl-paste", "--no-newline", "--type", "text"],
+                             capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return "failed"
+    if got.returncode != 0 or not got.stdout.strip():
+        return "empty"
+    if len(got.stdout) > MAX_BYTES:
+        return "failed"
+    text = got.stdout.decode("utf-8", errors="replace")
+    if re.search(r"<<-?\s*['\"]?[A-Za-z_]", text) and "\n" in text.strip():
+        return "heredoc"
+    joined, lines = join(text)
+    if joined == text:
+        return "single"
+    try:
+        subprocess.run(["wl-copy", "--type", "text/plain;charset=utf-8"],
+                       input=joined.encode("utf-8"), timeout=5, check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return "failed"
+    return "joined %d" % max(lines, 1)
+
+
+if __name__ == "__main__":
+    main()

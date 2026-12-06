@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.majidtahir1.one-line",
+  "name": "One Line",
+  "version": "1.0.0",
+  "author": "Majid Tahir",
+  "license": "MIT",
+  "description": "Rewrites the clipboard as a single line, so a long command copied from a terminal pastes and runs as one command.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "One Line",
+    "description": "Click to join the copied text into a single-line command.",
+    "category": "Tools",
+    "aliases": ["newline", "clipboard", "join lines", "paste", "command"],
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
